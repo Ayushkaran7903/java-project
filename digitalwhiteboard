@@ -1,0 +1,162 @@
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import javax.imageio.ImageIO;
+import java.net.URI;
+
+public class SmartWhiteboard extends JFrame {
+
+    private int prevX, prevY;
+    private boolean dragging;
+    private Color drawColor = Color.BLACK;
+    private int brushSize = 4;
+    private boolean eraserMode = false;
+
+    private BufferedImage canvasImage;
+    private Graphics2D g2d;
+    private BufferedImage logoImage;
+
+    public SmartWhiteboard() {
+        setTitle("NIET Smart Digital Whiteboard");
+        setSize(1000, 650);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+
+        // Load NIET logo
+        try {
+            logoImage = ImageIO.read(new File("1714545597phpEa8zXi.jpg")); // Ensure this logo file is in same folder
+        } catch (Exception e) {
+            logoImage = null;
+            System.out.println("Logo not found, continuing without it...");
+        }
+
+        // Whiteboard Panel
+        JPanel canvasPanel = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                if (canvasImage == null) {
+                    canvasImage = new BufferedImage(getWidth(), getHeight(), BufferedImage.TYPE_INT_ARGB);
+                    g2d = canvasImage.createGraphics();
+                    g2d.setColor(Color.WHITE);
+                    g2d.fillRect(0, 0, getWidth(), getHeight());
+
+                    // Draw watermark logo
+                    if (logoImage != null) {
+                        int logoW = getWidth() / 3;
+                        int logoH = (int) ((double) logoImage.getHeight() / logoImage.getWidth() * logoW);
+                        int x = (getWidth() - logoW) / 2;
+                        int y = (getHeight() - logoH) / 2;
+                        AlphaComposite alpha = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.15f);
+                        g2d.setComposite(alpha);
+                        g2d.drawImage(logoImage, x, y, logoW, logoH, null);
+                        g2d.setComposite(AlphaComposite.SrcOver);
+                    }
+
+                    g2d.setColor(drawColor);
+                    g2d.setStroke(new BasicStroke(brushSize, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                }
+                g.drawImage(canvasImage, 0, 0, null);
+            }
+        };
+
+        // Mouse Events
+        canvasPanel.addMouseListener(new MouseAdapter() {
+            public void mousePressed(MouseEvent e) {
+                prevX = e.getX();
+                prevY = e.getY();
+                dragging = true;
+                g2d.setColor(eraserMode ? Color.WHITE : drawColor);
+            }
+            public void mouseReleased(MouseEvent e) { dragging = false; }
+        });
+
+        canvasPanel.addMouseMotionListener(new MouseMotionAdapter() {
+            public void mouseDragged(MouseEvent e) {
+                if (dragging) {
+                    int x = e.getX(), y = e.getY();
+                    g2d.setStroke(new BasicStroke(brushSize, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                    g2d.drawLine(prevX, prevY, x, y);
+                    prevX = x; prevY = y;
+                    canvasPanel.repaint();
+                }
+            }
+        });
+
+        // Toolbar Components
+        JButton colorBtn = new JButton("🎨 Color");
+        JButton eraserBtn = new JButton("🩹 Eraser");
+        JButton clearBtn = new JButton("🧽 Clear");
+        JButton saveBtn = new JButton("💾 Save");
+        JSlider sizeSlider = new JSlider(1, 30, brushSize);
+
+        colorBtn.addActionListener(e -> {
+            Color selected = JColorChooser.showDialog(null, "Choose a color", drawColor);
+            if (selected != null) { drawColor = selected; eraserMode = false; }
+        });
+
+        eraserBtn.addActionListener(e -> eraserMode = true);
+
+        clearBtn.addActionListener(e -> {
+            g2d.setColor(Color.WHITE);
+            g2d.fillRect(0, 0, canvasImage.getWidth(), canvasImage.getHeight());
+
+            if (logoImage != null) {
+                int logoW = canvasImage.getWidth() / 3;
+                int logoH = (int) ((double) logoImage.getHeight() / logoImage.getWidth() * logoW);
+                int x = (canvasImage.getWidth() - logoW) / 2;
+                int y = (canvasImage.getHeight() - logoH) / 2;
+                AlphaComposite alpha = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.15f);
+                g2d.setComposite(alpha);
+                g2d.drawImage(logoImage, x, y, logoW, logoH, null);
+                g2d.setComposite(AlphaComposite.SrcOver);
+            }
+            g2d.setColor(drawColor);
+            canvasPanel.repaint();
+        });
+
+        saveBtn.addActionListener(e -> {
+            try {
+                ImageIO.write(canvasImage, "png", new File("smart_whiteboard_niet.png"));
+                JOptionPane.showMessageDialog(null, "Saved as smart_whiteboard_niet.png");
+            } catch (Exception ex) { ex.printStackTrace(); }
+        });
+
+        sizeSlider.addChangeListener(e -> brushSize = sizeSlider.getValue());
+
+        // Google Search Bar
+        JTextField searchField = new JTextField(25);
+        JButton searchBtn = new JButton("🔍 Google Search");
+        searchBtn.addActionListener(e -> {
+            try {
+                String query = searchField.getText().trim().replace(" ", "+");
+                if (!query.isEmpty()) {
+                    Desktop.getDesktop().browse(new URI("https://www.google.com/search?q=" + query));
+                }
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(null, "Error opening browser.");
+            }
+        });
+
+        // Top Toolbar Layout
+        JPanel topPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        topPanel.add(new JLabel("🌐 Smart NIET Board | Search:"));
+        topPanel.add(searchField);
+        topPanel.add(searchBtn);
+        topPanel.add(colorBtn);
+        topPanel.add(eraserBtn);
+        topPanel.add(clearBtn);
+        topPanel.add(saveBtn);
+        topPanel.add(new JLabel("Brush:"));
+        topPanel.add(sizeSlider);
+
+        add(topPanel, BorderLayout.NORTH);
+        add(canvasPanel, BorderLayout.CENTER);
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new SmartWhiteboard().setVisible(true));
+    }
+}
